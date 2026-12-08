@@ -84,7 +84,11 @@ $("n").onkeydown=$("m").onkeydown=function(e){if(e.key==="Enter")$("add").click(
 ["s","e","ls","le"].forEach(function(i){$(i).onchange=draw});
 function del(i){S.tasks.splice(i,1);save();draw()}
 function chk(i,v){S.tasks[i].d=v;save();draw()}
+var armed=false;
 $("close").onclick=function(){
+  var open=S.tasks.some(function(t){return !t.d});
+  if(open&&!armed){armed=true;$("close").textContent="Masih ada tugas belum selesai. Klik lagi untuk tutup";setTimeout(function(){armed=false;$("close").textContent="Tutup hari ini"},5000);return}
+  armed=false;$("close").textContent="Tutup hari ini";
   if(!S.tasks.length){$("msg").innerHTML='<span class="warn">Belum ada tugas hari ini, jadi hari ini dihitung gagal.</span>';S.streak=0;S.fish.length&&S.fish.pop();}
   else if(S.tasks.every(function(t){return t.d})){S.streak++;S.fish.push({c:Math.floor(Math.random()*COL.length),y:Math.random(),s:.7+Math.random()*.6});$("msg").innerHTML='<span class="ok">Semua selesai. Streak '+S.streak+', satu makhluk baru masuk akuarium.</span>'}
   else{S.streak=0;S.fish.pop();$("msg").innerHTML='<span class="warn">Ada tugas belum selesai. Streak kembali 0 dan satu makhluk pergi.</span>'}
