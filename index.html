@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan Besok</title>
+<meta name="claude:search" content="Aplikasi web planner harian bertema akuarium. Pengguna menulis tugas besok dengan estimasi menit, aplikasi menyusun jadwal per jam dengan buffer 20 persen, lalu di akhir hari semua tugas selesai menambah streak dan satu makhluk laut ke akuarium. Tampilan biru muda bergaya kaca, mirip planner atau Forest.">
+<style>
+:root{--bg:#e9f4fb;--card:rgba(255,255,255,.72);--ink:#15324a;--mut:#58738a;--acc:#2f7fb8;--warn:#c2410c;--ok:#15803d;--line:#cfe0ec}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1a26;--card:rgba(22,40,58,.8);--ink:#e6f0f8;--mut:#93a9bb;--acc:#5fb0e6;--warn:#fb923c;--ok:#4ade80;--line:#27425a}}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(#e9f4fb,#cfe6f5) fixed;background-color:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif}
+@media (prefers-color-scheme:dark){body{background:linear-gradient(#0d1a26,#10283a) fixed}}
+main{max-width:640px;margin:0 auto;padding:24px 16px 64px}
+h1{margin:0 0 4px;font-size:28px}h2{margin:0 0 8px;font-size:18px}p.sub{margin:0 0 20px;color:var(--mut)}
+.card{background:var(--card);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>div{flex:1;min-width:110px}.row>div.w{flex:3;min-width:200px}
+input[type=text],input[type=number],input[type=time]{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font:inherit}
+button{padding:10px 16px;border:0;border-radius:10px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
+button.g{background:transparent;color:var(--mut);padding:4px 8px}
+#err{color:var(--warn);min-height:20px;font-size:14px;margin:8px 0 0}
+.t{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.t:last-child{border:0}.t label{display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);font-size:16px;flex:1}.d{color:var(--mut);font-size:14px}
+.done span.nm{text-decoration:line-through;color:var(--mut)}
+.slot{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.slot:last-child{border:0}
+.tm{width:110px;color:var(--acc);font-variant-numeric:tabular-nums;flex:none}
+.brk{color:var(--mut);font-style:italic}.note{font-size:14px;margin:8px 0 0}.warn{color:var(--warn)}.ok{color:var(--ok)}
+#tank{height:150px;border-radius:12px;background:linear-gradient(#bfe3f7,#5fa8d3);position:relative;overflow:hidden;margin-top:8px}
+#tank svg{position:absolute}
+.stat{display:flex;gap:16px;font-size:14px;color:var(--mut)}.stat b{color:var(--ink);font-size:20px}
+</style>
+</head>
+<body>
+<main>
+<h1>Plan Besok</h1>
+<p class="sub">Tulis tugas besok malam ini. Aplikasi menambah buffer 20%, menyusun jadwal, dan menghadiahi akuariummu kalau semua tugas selesai.</p>
+
+<section class="card">
+<div class="row">
+<div class="w"><label for="n">Tugas</label><input id="n" type="text" placeholder="mis. QC video klien A" maxlength="80"></div>
+<div><label for="m">Estimasi (menit)</label><input id="m" type="number" min="5" max="480" placeholder="60"></div>
+<div style="flex:none;align-self:end"><button id="add">Tambah</button></div>
+</div>
+<p id="err" role="alert"></p>
+<div id="list"></div>
+</section>
+
+<section class="card">
+<div class="row">
+<div><label for="s">Mulai kerja</label><input id="s" type="time" value="09:00"></div>
+<div><label for="e">Selesai kerja</label><input id="e" type="time" value="18:00"></div>
+<div><label for="ls">Istirahat mulai</label><input id="ls" type="time" value="12:00"></div>
+<div><label for="le">Istirahat selesai</label><input id="le" type="time" value="13:00"></div>
+</div>
+</section>
+
+<section class="card"><h2>Jadwal besok</h2><div id="sch" class="d">Tambahkan tugas dulu.</div><p id="sum" class="note"></p></section>
+
+<section class="card">
+<h2>Akuarium</h2>
+<div class="stat"><div>Streak<br><b id="st">0</b> hari</div><div>Makhluk<br><b id="cn">0</b></div></div>
+<div id="tank"></div>
+<p id="msg" class="note"></p>
+<button id="close" style="margin-top:8px">Tutup hari ini</button>
+<p class="d note">Semua tugas dicentang lalu tutup hari: streak naik dan dapat satu makhluk acak. Ada tugas belum selesai: streak kembali 0 dan satu makhluk pergi.</p>
+</section>
+</main>
+<script>
+var MAX=5,BUF=1.2,S={tasks:[],streak:0,fish:[]};
+var COL=["#f97316","#facc15","#ec4899","#8b5cf6","#14b8a6","#ef4444","#22c55e","#0ea5e9"];
+try{var x=JSON.parse(localStorage.getItem("pb2")||"null");if(x&&x.tasks)S=x}catch(e){}
+function save(){try{localStorage.setItem("pb2",JSON.stringify(S))}catch(e){}}
+function $(i){return document.getElementById(i)}
+function tm(x){return x.split(":").reduce(function(a,b){return a*60+ +b})}
+function fm(x){return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0")}
+function esc(s){return s.replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+$("add").onclick=function(){
+  var n=$("n").value.trim(),m=parseInt($("m").value,10);
+  if(!n){$("err").textContent="Nama tugas belum diisi.";return}
+  if(!m||m<5||m>480){$("err").textContent="Estimasi harus angka 5 sampai 480 menit.";return}
+  if(S.tasks.length>=MAX){$("err").textContent="Maksimal "+MAX+" tugas utama per hari. Hapus satu atau pindahkan ke lusa.";return}
+  S.tasks.push({n:n,m:m,d:false});$("n").value="";$("m").value="";$("err").textContent="";save();draw()};
+$("n").onkeydown=$("m").onkeydown=function(e){if(e.key==="Enter")$("add").click()};
+["s","e","ls","le"].forEach(function(i){$(i).onchange=draw});
+function del(i){S.tasks.splice(i,1);save();draw()}
+function chk(i,v){S.tasks[i].d=v;save();draw()}
+$("close").onclick=function(){
+  if(!S.tasks.length){$("msg").innerHTML='<span class="warn">Belum ada tugas hari ini, jadi hari ini dihitung gagal.</span>';S.streak=0;S.fish.length&&S.fish.pop();}
+  else if(S.tasks.every(function(t){return t.d})){S.streak++;S.fish.push({c:Math.floor(Math.random()*COL.length),y:Math.random(),s:.7+Math.random()*.6});$("msg").innerHTML='<span class="ok">Semua selesai. Streak '+S.streak+', satu makhluk baru masuk akuarium.</span>'}
+  else{S.streak=0;S.fish.pop();$("msg").innerHTML='<span class="warn">Ada tugas belum selesai. Streak kembali 0 dan satu makhluk pergi.</span>'}
+  S.tasks=[];save();draw()};
+function tank(){
+  $("st").textContent=S.streak;$("cn").textContent=S.fish.length;
+  $("tank").innerHTML=S.fish.map(function(f,i){var c=COL[f.c],w=46*f.s,l=(i*37)%78+4,t=10+f.y*100;
+    return'<svg style="left:'+l+'%;top:'+t+'px" width="'+w+'" height="'+w*.6+'" viewBox="0 0 46 28"><ellipse cx="18" cy="14" rx="15" ry="10" fill="'+c+'"/><path d="M31 14 L44 4 L44 24Z" fill="'+c+'"/><circle cx="11" cy="11" r="2" fill="#fff"/><circle cx="10.5" cy="11" r="1" fill="#123"/></svg>'}).join("")}
+function draw(){
+  $("list").innerHTML=S.tasks.map(function(t,i){return'<div class="t'+(t.d?" done":"")+'"><label><input type="checkbox" '+(t.d?"checked":"")+' onchange="chk('+i+',this.checked)"><span class="nm">'+esc(t.n)+'</span> <span class="d">· '+t.m+' mnt (+buffer '+Math.ceil(t.m*BUF)+')</span></label><button class="g" onclick="del('+i+')" aria-label="Hapus">Hapus</button></div>'}).join("");
+  tank();
+  var s=tm($("s").value),e=tm($("e").value),ls=tm($("ls").value),le=tm($("le").value),out="",cur=s,over=false;
+  if(!S.tasks.length){$("sch").textContent="Tambahkan tugas dulu.";$("sum").textContent="";return}
+  if(e<=s||le<=ls||ls<s||le>e){$("sch").innerHTML='<span class="warn">Jam kerja atau istirahat tidak valid.</span>';$("sum").textContent="";return}
+  var lunchDone=false;
+  S.tasks.forEach(function(t){
+    var len=Math.ceil(t.m*BUF);
+    if(!lunchDone&&cur>=ls){out+=slot(ls,le,"Istirahat",true);cur=Math.max(cur,le);lunchDone=true}
+    if(!lunchDone&&cur<ls&&cur+len>ls){out+=slot(cur,ls,t.n+" (bagian 1)");var rest=len-(ls-cur);out+=slot(ls,le,"Istirahat",true);cur=le;lunchDone=true;out+=slot(cur,cur+rest,t.n+" (bagian 2)");cur+=rest;if(cur>e)over=true;return}
+    out+=slot(cur,cur+len,t.n);cur+=len;if(cur>e)over=true});
+  $("sch").innerHTML=out;
+  $("sum").innerHTML=over?'<span class="warn">Jadwal melewati jam selesai ('+$("e").value+'). Kurangi tugas atau perpendek estimasi. Selesai sekitar '+fm(cur)+'.</span>':'<span class="ok">Muat dalam jam kerja. Perkiraan selesai '+fm(cur)+'.</span>'}
+function slot(a,b,t,br){return'<div class="slot"><div class="tm">'+fm(a)+" – "+fm(b)+'</div><div class="'+(br?"brk":"")+'">'+esc(t)+"</div></div>"}
+draw();
+</script>
+</body>
+</html>
